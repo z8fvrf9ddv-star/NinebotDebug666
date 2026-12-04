@@ -1,0 +1,53 @@
+name: Build iOS IPA
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ "main" ]
+    paths:
+      - "ios/**"
+      - ".github/workflows/build-ios-ipa.yml"
+
+jobs:
+  build-ipa:
+    runs-on: macos-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Compile Swift files into iOS .app and .ipa
+        shell: bash
+        run: |
+          set -euo pipefail
+          SDK_PATH="$(xcrun --sdk iphoneos --show-sdk-path)"
+          WORK_DIR="$RUNNER_TEMP/ios_build"
+          APP_DIR="$WORK_DIR/Payload/NinebotIap.app"
+
+          mkdir -p "$APP_DIR"
+          cp ios/Info.plist "$APP_DIR/Info.plist"
+
+          shopt -s nullglob
+          SWIFT_FILES=(ios/*.swift)
+          if [ ${#SWIFT_FILES[@]} -eq 0 ]; then
+            echo "ios/ 目录下没有找到 .swift 文件"
+            exit 1
+          fi
+
+          swiftc \
+            -sdk "$SDK_PATH" \
+            -target arm64-apple-ios15.0 \
+            -parse-as-library \
+            "${SWIFT_FILES[@]}" \
+            -o "$APP_DIR/NinebotIap"
+
+          mkdir -p dist
+          (
+            cd "$WORK_DIR"
+            zip -qry "$GITHUB_WORKSPACE/dist/NinebotIap.ipa" Payload
+          )
+
+      - name: Upload IPA artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: NinebotIap-ipa
+          path: dist/NinebotIap.ipa
